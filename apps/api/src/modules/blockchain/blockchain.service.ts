@@ -10,7 +10,7 @@ export class BlockchainService {
   private readonly rpcUrl: string;
   private readonly expectedChainId: number;
   private readonly tokenAddress?: Address;
-  private readonly client;
+  private readonly client: ReturnType<typeof createPublicClient>;
 
   constructor() {
     this.rpcUrl = process.env.BLOCKCHAIN_RPC_URL ?? DEFAULT_RPC_URL;
