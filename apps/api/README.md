@@ -66,3 +66,31 @@ curl http://localhost:3000/api/health
 - The API serializes BigInt fields as strings in JSON; do not coerce them to JS Number.
 - SPV, capital structure, class and initial capital event are committed in one database transaction.
 - This slice deliberately does not yet expose subscription, allocation, Corporate Registry or blockchain endpoints.
+
+
+## Blockchain read adapter — I-04 (initial slice)
+
+The API includes a **read-only** adapter for the local ERC-3643 deployment. It uses viem's public client and does not load a private key, create a wallet client, sign transactions, or submit state-changing calls.
+
+Configure the RPC endpoint and token address in `.env`:
+
+```bash
+BLOCKCHAIN_RPC_URL="http://127.0.0.1:8545"
+BLOCKCHAIN_CHAIN_ID=31337
+RETP_TOKEN_ADDRESS="0x..."
+```
+
+You can obtain the token address from the Foundry deployment manifest:
+
+```bash
+jq -r '.token' ../contracts/deployments/anvil-31337.json
+```
+
+Read endpoints:
+
+- `GET /api/blockchain/status`: checks RPC connectivity, actual chain ID and current block.
+- `GET /api/blockchain/token`: reads token name, symbol, decimals, total supply, pause state, Identity Registry and Compliance addresses.
+
+The token endpoint rejects an unexpected chain ID and requires a configured token address. BigInt values are serialized as decimal strings by the existing API interceptor.
+
+This is an infrastructure observability slice, not an issuance capability. Transaction signing, identity registration, claim issuance and minting remain out of scope until the separate Signing Service and authorization workflow are implemented.
