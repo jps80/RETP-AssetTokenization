@@ -74,8 +74,9 @@ export class BlockchainService {
       );
     }
 
+    // Pin all contract reads to one block so the response is a coherent snapshot.
+    const blockNumber = await this.client.getBlockNumber();
     const [
-      blockNumber,
       name,
       symbol,
       decimals,
@@ -84,41 +85,47 @@ export class BlockchainService {
       identityRegistry,
       compliance,
     ] = await Promise.all([
-      this.client.getBlockNumber(),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'name',
+        blockNumber,
       }),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'symbol',
+        blockNumber,
       }),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'decimals',
+        blockNumber,
       }),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'totalSupply',
+        blockNumber,
       }),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'paused',
+        blockNumber,
       }),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'identityRegistry',
+        blockNumber,
       }),
       this.client.readContract({
         address: this.tokenAddress,
         abi: ERC3643_TOKEN_READ_ABI,
         functionName: 'compliance',
+        blockNumber,
       }),
     ]);
 
