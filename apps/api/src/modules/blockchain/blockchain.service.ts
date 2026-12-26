@@ -1,0 +1,148 @@
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { createPublicClient, defineChain, getAddress, http, type Address } from 'viem';
+import { ERC3643_TOKEN_READ_ABI } from './abis/erc3643-token-read.abi';
+
+const DEFAULT_CHAIN_ID = 31337;
+const DEFAULT_RPC_URL = 'http://127.0.0.1:8545';
+
+@Injectable()
+export class BlockchainService {
+  private readonly rpcUrl: string;
+  private readonly expectedChainId: number;
+  private readonly tokenAddress?: Address;
+  private readonly client;
+
+  constructor() {
+    this.rpcUrl = process.env.BLOCKCHAIN_RPC_URL ?? DEFAULT_RPC_URL;
+    this.expectedChainId = this.parseChainId(
+      process.env.BLOCKCHAIN_CHAIN_ID ?? String(DEFAULT_CHAIN_ID),
+    );
+
+    const configuredTokenAddress = process.env.RETP_TOKEN_ADDRESS?.trim();
+    this.tokenAddress = configuredTokenAddress
+      ? getAddress(configuredTokenAddress)
+      : undefined;
+
+    const chain = defineChain({
+      id: this.expectedChainId,
+      name: 'RETP local EVM',
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: { default: { http: [this.rpcUrl] } },
+    });
+
+    this.client = createPublicClient({
+      chain,
+      transport: http(this.rpcUrl),
+    });
+  }
+
+  async getStatus() {
+    try {
+      const [chainId, blockNumber] = await Promise.all([
+        this.client.getChainId(),
+        this.client.getBlockNumber(),
+      ]);
+
+      return {
+        connected: true,
+        chainId,
+        expectedChainId: this.expectedChainId,
+        chainIdMatches: chainId === this.expectedChainId,
+        blockNumber,
+      };
+    } catch {
+      return {
+        connected: false,
+        expectedChainId: this.expectedChainId,
+        chainIdMatches: false,
+        error: 'RPC_UNAVAILABLE',
+      };
+    }
+  }
+
+  async getTokenSnapshot() {
+    if (!this.tokenAddress) {
+      throw new ServiceUnavailableException(
+        'RETP_TOKEN_ADDRESS is not configured.',
+      );
+    }
+
+    const chainId = await this.client.getChainId();
+    if (chainId !== this.expectedChainId) {
+      throw new ServiceUnavailableException(
+        `Unexpected chain ID: expected ${this.expectedChainId}, received ${chainId}.`,
+      );
+    }
+
+    const [
+      blockNumber,
+      name,
+      symbol,
+      decimals,
+      totalSupply,
+      paused,
+      identityRegistry,
+      compliance,
+    ] = await Promise.all([
+      this.client.getBlockNumber(),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'name',
+      }),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'symbol',
+      }),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'decimals',
+      }),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'totalSupply',
+      }),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'paused',
+      }),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'identityRegistry',
+      }),
+      this.client.readContract({
+        address: this.tokenAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'compliance',
+      }),
+    ]);
+
+    return {
+      chainId,
+      blockNumber,
+      token: {
+        address: this.tokenAddress,
+        name,
+        symbol,
+        decimals,
+        totalSupply,
+        paused,
+        identityRegistry,
+        compliance,
+      },
+    };
+  }
+
+  private parseChainId(value: string): number {
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      throw new Error('BLOCKCHAIN_CHAIN_ID must be a positive safe integer.');
+    }
+    return parsed;
+  }
+}
