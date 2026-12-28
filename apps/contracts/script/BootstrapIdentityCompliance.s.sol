@@ -12,7 +12,7 @@ import {TrustedIssuersRegistry} from "ERC3643/contracts/registry/implementation/
 import {IdentityRegistryStorage} from "ERC3643/contracts/registry/implementation/IdentityRegistryStorage.sol";
 import {IdentityRegistry} from "ERC3643/contracts/registry/implementation/IdentityRegistry.sol";
 import {IIdentityRegistryStorage} from "ERC3643/contracts/registry/interface/IIdentityRegistryStorage.sol";
-import {IClaimIssuer} from "ERC3643/contracts/registry/interface/IClaimIssuer.sol";
+import {IClaimIssuer} from "@onchain-id/solidity/contracts/interface/IClaimIssuer.sol";
 
 /// @notice Bootstraps one synthetic investor identity and one trusted KYC claim issuer on a local Anvil chain.
 /// @dev Laboratory only. Never use Anvil keys, this issuer model, or this workflow in production.
