@@ -5,7 +5,7 @@ The lab manager provides a repeatable local lifecycle for Ubuntu development. It
 ## One-time setup
 
 Requirements:
-- Docker Engine and the existing RETP PostgreSQL container `retp-postgres-v03`.
+- Docker Engine and the existing RETP PostgreSQL container `retp-postgres`.
 - Foundry (`anvil`, `cast`, `forge`), `jq`, `curl`, Node.js/npm.
 - ERC-3643 submodule and Foundry/npm dependencies installed as documented in `apps/contracts/README.md`.
 - API dependencies installed in `apps/api` and an existing `apps/api/.env` with `DATABASE_URL`.
@@ -65,13 +65,13 @@ If Anvil and a valid deployment are already running, the command preserves that 
 - If an unmanaged API already occupies port 3000, `up` fails rather than silently accepting a process with stale environment variables.
 - The API remains read-only. No private key is passed to NestJS.
 - The first version does not mint investor tokens and does not change legal/corporate records.
-- PostgreSQL container startup assumes the infrastructure baseline has already created `retp-postgres-v03`. If it does not exist, the command stops with an explicit instruction; it will not silently create a second database.
+- PostgreSQL container startup assumes the infrastructure baseline has already created `retp-postgres`. If it does not exist, the command stops with an explicit instruction; it will not silently create a second database.
 
 ## Troubleshooting
 
 ```bash
 ./scripts/retp-lab logs
-docker logs retp-postgres-v03
+docker logs retp-postgres
 ./scripts/retp-lab status
 ```
 
