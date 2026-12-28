@@ -83,6 +83,7 @@ function App() {
   const [chain, setChain] = useState<BlockchainStatus | null>(null);
   const [token, setToken] = useState<TokenSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [apiAvailable, setApiAvailable] = useState(false);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -96,6 +97,7 @@ function App() {
       api<BlockchainStatus>('/api/blockchain/status'),
       api<TokenSnapshot>('/api/blockchain/token'),
     ]);
+    setApiAvailable(results.some(result => result.status === 'fulfilled'));
     if (results[0].status === 'fulfilled') setSpvs(results[0].value);
     else setError(`SPV service: ${results[0].reason instanceof Error ? results[0].reason.message : 'unavailable'}`);
     setChain(results[1].status === 'fulfilled' ? results[1].value : null);
@@ -163,7 +165,7 @@ function App() {
         </header>
 
         <div className="page-content">
-          {view === 'overview' && <Overview spvs={spvs} chain={chain} token={token} loading={loading} totalUnits={totalUnits} onNavigate={setView} onCreate={() => setShowCreate(true)} />}
+          {view === 'overview' && <Overview spvs={spvs} chain={chain} token={token} loading={loading} apiAvailable={apiAvailable} totalUnits={totalUnits} onNavigate={setView} onCreate={() => setShowCreate(true)} />}
           {view === 'spvs' && <SpvPage spvs={spvs} loading={loading} onCreate={() => setShowCreate(true)} />}
           {!['overview', 'spvs'].includes(view) && <ComingSoon title={activeLabel} />}
           {error && <div className="alert error"><strong>Service error</strong><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
@@ -197,8 +199,8 @@ function App() {
   );
 }
 
-function Overview({ spvs, chain, token, loading, totalUnits, onNavigate, onCreate }: {
-  spvs: Spv[]; chain: BlockchainStatus | null; token: TokenSnapshot | null; loading: boolean; totalUnits: number;
+function Overview({ spvs, chain, token, loading, apiAvailable, totalUnits, onNavigate, onCreate }: {
+  spvs: Spv[]; chain: BlockchainStatus | null; token: TokenSnapshot | null; loading: boolean; apiAvailable: boolean; totalUnits: number;
   onNavigate: (view: View) => void; onCreate: () => void;
 }) {
   const online = chain?.connected === true && chain.chainIdMatches !== false;
@@ -209,7 +211,7 @@ function Overview({ spvs, chain, token, loading, totalUnits, onNavigate, onCreat
       <Metric label="Registered SPVs" value={loading ? '—' : String(spvs.length)} note="Legal vehicle records" icon="▦" />
       <Metric label="Created capital units" value={loading ? '—' : totalUnits.toLocaleString('en-GB')} note="Initial capital events" icon="◈" />
       <Metric label="Blockchain network" value={online ? 'Connected' : 'Offline'} note={chain?.chainId ? `Chain ID ${chain.chainId}` : 'RPC connection unavailable'} icon="⬡" status={online ? 'good' : 'bad'} />
-      <Metric label="Token supply" value={token ? Number(token.token.totalSupply).toLocaleString('en-GB') : '—'} note={token ? `${token.token.symbol} · ${token.token.paused ? 'Paused' : 'Unpaused'}` : 'Token snapshot unavailable'} icon="◉" />
+      <Metric label="Token supply" value={token ? (Number(token.token.totalSupply) / (10 ** token.token.decimals)).toLocaleString('en-GB', { maximumFractionDigits: 4 }) : '—'} note={token ? `${token.token.symbol} · ${token.token.paused ? 'Paused' : 'Unpaused'}` : 'Token snapshot unavailable'} icon="◉" />
     </div>
     <div className="content-grid">
       <section className="panel portfolio-panel">
@@ -219,7 +221,7 @@ function Overview({ spvs, chain, token, loading, totalUnits, onNavigate, onCreat
       </section>
       <section className="panel infrastructure-panel">
         <div className="panel-heading"><div><h2>Infrastructure status</h2><p>Local development stack</p></div><span className="live-tag">LIVE</span></div>
-        <InfraRow label="NestJS API" detail="localhost:3000" state="Operational" good />
+        <InfraRow label="NestJS API" detail="localhost:3000" state={apiAvailable ? "Operational" : "Unavailable"} good={apiAvailable} />
         <InfraRow label="Anvil RPC" detail="127.0.0.1:8545" state={online ? 'Connected' : 'Unavailable'} good={online} />
         <InfraRow label="ERC-3643 token" detail={shortAddress(token?.token.address)} state={token ? (token.token.paused ? 'Paused' : 'Active') : 'Unavailable'} good={!!token} />
         <InfraRow label="Identity Registry" detail={shortAddress(token?.token.identityRegistry)} state={token ? 'Deployed' : 'Unavailable'} good={!!token} />
