@@ -160,3 +160,19 @@ curl -i "http://localhost:3000/api/blockchain/identity/$INVESTOR_WALLET"
 ```
 
 Expected on-chain result: `registered=true` and `isVerified=true`. The API remains read-only. This is a synthetic technical demonstration, not a KYC process, identity attestation, legal investor onboarding, or production-ready issuer governance. The claim payload and URI contain no real personal data.
+
+
+## Investor management — UI-02 initial vertical
+
+The API exposes an operational investor register and wallet association workflow:
+
+- `POST /api/investors`: create an investor reference and type (`INDIVIDUAL` or `LEGAL_ENTITY`).
+- `GET /api/investors`: list investors with wallet associations and persisted ONCHAINID/claim metadata.
+- `GET /api/investors/:id`: retrieve one investor and related records.
+- `POST /api/investors/:id/wallets`: associate a checksummed EVM wallet with a chain ID. New associations start as `PENDING`.
+
+The API validates EVM address syntax/checksum and relies on the database unique constraint to prevent the same wallet being associated more than once on a chain. It does not prove control of the wallet: no signature challenge or authentication is implemented in this increment.
+
+The UI reads `GET /api/blockchain/identity/:walletAddress` for each linked wallet and displays the live Identity Registry result separately from the database wallet status. It does not deploy identities, issue/revoke claims, register wallets on-chain, or change compliance registries.
+
+Investor references are synthetic operational identifiers. Do not store personal data or real KYC evidence in this laboratory increment.
