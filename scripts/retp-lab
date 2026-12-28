@@ -4,6 +4,7 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTRACTS_DIR="$ROOT_DIR/apps/contracts"
 API_DIR="$ROOT_DIR/apps/api"
+WEB_DIR="$ROOT_DIR/apps/web"
 CONFIG_FILE="$ROOT_DIR/scripts/config/retp-lab.env"
 RUNTIME_DIR="${RETP_LAB_RUNTIME_DIR:-/tmp/retp-lab}"
 RPC_URL="http://127.0.0.1:8545"
@@ -264,7 +265,7 @@ down() {
 
 logs() {
   ensure_runtime_dir
-  for file in "$RUNTIME_DIR/anvil.log" "$RUNTIME_DIR/api.log"; do
+  for file in "$RUNTIME_DIR/anvil.log" "$RUNTIME_DIR/api.log" "$RUNTIME_DIR/web.log"; do
     if [[ -f "$file" ]]; then
       printf '\n===== %s =====\n' "$file"
       tail -n 80 "$file"
