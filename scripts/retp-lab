@@ -143,8 +143,14 @@ start_api() {
   if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
     die "An API already responds on port 3000. Stop it before running retp-lab up, to avoid using stale blockchain configuration."
   fi
-  log "Applying committed Prisma migrations"
-  (cd "$API_DIR" && npm run prisma:generate && npm run prisma:deploy)
+  log "Preparing Prisma client and local database schema"
+  (cd "$API_DIR" && npm run prisma:generate)
+  if [[ -d "$API_DIR/prisma/migrations" ]] && find "$API_DIR/prisma/migrations" -mindepth 1 -maxdepth 1 -type d -print -quit | grep -q .; then
+    (cd "$API_DIR" && npm run prisma:deploy)
+  else
+    log "No committed Prisma migrations found; applying the current lab schema with prisma db push (without --accept-data-loss)"
+    (cd "$API_DIR" && npx prisma db push)
+  fi
   log "Starting NestJS with addresses from the new deployment manifest"
   setsid env -u RETP_TOKEN_ADDRESS -u BLOCKCHAIN_RPC_URL -u BLOCKCHAIN_CHAIN_ID \
     RETP_TOKEN_ADDRESS="$TOKEN_ADDRESS" BLOCKCHAIN_RPC_URL="$RPC_URL" BLOCKCHAIN_CHAIN_ID="$CHAIN_ID" \
