@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CONTRACTS_DIR="$ROOT_DIR/apps/contracts"
+API_DIR="$ROOT_DIR/apps/api"
+CONFIG_FILE="$ROOT_DIR/scripts/config/retp-lab.env"
+RUNTIME_DIR="${RETP_LAB_RUNTIME_DIR:-/tmp/retp-lab}"
+RPC_URL="http://127.0.0.1:8545"
+CHAIN_ID="31337"
+POSTGRES_CONTAINER="${RETP_POSTGRES_CONTAINER:-retp-postgres}"
+MANIFEST="$CONTRACTS_DIR/deployments/anvil-31337.json"
+TOKEN_ADDRESS=""
+INVESTOR_WALLET=""
+
+log() { printf '[retp-lab] %s\n' "$*"; }
+die() { printf '[retp-lab] ERROR: %s\n' "$*" >&2; exit 1; }
+
+load_config() {
+  [[ -f "$CONFIG_FILE" ]] || die "Missing $CONFIG_FILE. Copy retp-lab.env.example and configure the three disposable Anvil private keys."
+  # shellcheck disable=SC1090
+  source "$CONFIG_FILE"
+  : "${ANVIL_PRIVATE_KEY:?ANVIL_PRIVATE_KEY is required}"
+  : "${ANVIL_INVESTOR_PRIVATE_KEY:?ANVIL_INVESTOR_PRIVATE_KEY is required}"
+  : "${ANVIL_ISSUER_SIGNER_PRIVATE_KEY:?ANVIL_ISSUER_SIGNER_PRIVATE_KEY is required}"
+  export ANVIL_PRIVATE_KEY ANVIL_INVESTOR_PRIVATE_KEY ANVIL_ISSUER_SIGNER_PRIVATE_KEY
+}
+
+require_tools() {
+  local tool
+  for tool in anvil cast forge jq curl docker npm; do
+    command -v "$tool" >/dev/null 2>&1 || die "Required command not found: $tool"
+  done
+}
+
+ensure_runtime_dir() { mkdir -p "$RUNTIME_DIR"; }
+
+pid_is_running() {
+  local file="$1"
+  [[ -f "$file" ]] && kill -0 "$(cat "$file")" 2>/dev/null
+}
+
+stop_pid_file() {
+  local file="$1"
+  if pid_is_running "$file"; then
+    local pid
+    pid="$(cat "$file")"
+    kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+    for _ in {1..20}; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.25
+    done
+  fi
+  rm -f "$file"
+}
+
+start_postgres() {
+  if ! docker inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
+    # Backward-compatible fallback for local environments created with the
+    # earlier Compose container name. Never create or remove a DB container.
+    if [[ "$POSTGRES_CONTAINER" == "retp-postgres-v03" ]] && docker inspect "retp-postgres" >/dev/null 2>&1; then
+      log "Configured container name retp-postgres-v03 not found; using existing retp-postgres container"
+      POSTGRES_CONTAINER="retp-postgres"
+    else
+      die "PostgreSQL container '$POSTGRES_CONTAINER' does not exist. Check RETP_POSTGRES_CONTAINER; no database or volume will be created or deleted by this command."
+    fi
+  fi
+  local running
+  running="$(docker inspect -f '{{.State.Running}}' "$POSTGRES_CONTAINER")"
+  if [[ "$running" != "true" ]]; then
+    log "Starting existing PostgreSQL container $POSTGRES_CONTAINER (persistent volume preserved)"
+    docker start "$POSTGRES_CONTAINER" >/dev/null
+  else
+    log "PostgreSQL container already running"
+  fi
+  for _ in {1..30}; do
+    if docker exec "$POSTGRES_CONTAINER" pg_isready -U retp -d retp-postgres >/dev/null 2>&1; then
+      log "PostgreSQL is ready"
+      return
+    fi
+    sleep 1
+  done
+  die "PostgreSQL did not become ready. Inspect: docker logs $POSTGRES_CONTAINER"
+}
+
+start_anvil() {
+  if cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
+    local actual
+    actual="$(cast chain-id --rpc-url "$RPC_URL")"
+    [[ "$actual" == "$CHAIN_ID" ]] || die "An RPC service is already listening on port 8545 but reports chain ID $actual (expected $CHAIN_ID)"
+    log "Anvil already responds on $RPC_URL; preserving the running chain"
+    return
+  fi
+  log "Starting fresh Anvil chain (chain ID $CHAIN_ID)"
+  setsid anvil --host 127.0.0.1 --port 8545 --chain-id "$CHAIN_ID" \
+    >"$RUNTIME_DIR/anvil.log" 2>&1 < /dev/null &
+  echo "$!" > "$RUNTIME_DIR/anvil.pid"
+  for _ in {1..30}; do
+    if cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
+      local actual
+      actual="$(cast chain-id --rpc-url "$RPC_URL")"
+      [[ "$actual" == "$CHAIN_ID" ]] || die "Unexpected Anvil chain ID: $actual"
+      log "Anvil ready (chain ID $actual)"
+      return
+    fi
+    sleep 1
+  done
+  die "Anvil did not become ready. Inspect $RUNTIME_DIR/anvil.log"
+}
+
+verify_deployment() {
+  [[ -s "$MANIFEST" ]] || die "Deployment manifest not found: $MANIFEST"
+  local manifest_chain expected_ir expected_compliance actual_ir actual_compliance paused
+  manifest_chain="$(jq -r '.chainId' "$MANIFEST")"
+  [[ "$manifest_chain" == "$CHAIN_ID" ]] || die "Manifest chain ID $manifest_chain does not match $CHAIN_ID"
+  TOKEN_ADDRESS="$(jq -r '.token' "$MANIFEST")"
+  expected_ir="$(jq -r '.identityRegistry' "$MANIFEST")"
+  expected_compliance="$(jq -r '.compliance' "$MANIFEST")"
+  [[ -n "$TOKEN_ADDRESS" && "$TOKEN_ADDRESS" != "null" ]] || die "Token address missing from manifest"
+  actual_ir="$(cast call "$TOKEN_ADDRESS" 'identityRegistry()(address)' --rpc-url "$RPC_URL")"
+  actual_compliance="$(cast call "$TOKEN_ADDRESS" 'compliance()(address)' --rpc-url "$RPC_URL")"
+  paused="$(cast call "$TOKEN_ADDRESS" 'paused()(bool)' --rpc-url "$RPC_URL")"
+  [[ "${actual_ir,,}" == "${expected_ir,,}" ]] || die "Token Identity Registry mismatch"
+  [[ "${actual_compliance,,}" == "${expected_compliance,,}" ]] || die "Token Compliance mismatch"
+  [[ "$paused" == "true" ]] || die "Fresh token should start paused"
+  log "ERC-3643 deployment verified: token=$TOKEN_ADDRESS"
+}
+
+bootstrap_identity() {
+  log "Configuring synthetic ONCHAINID and KYC issuer"
+  (cd "$CONTRACTS_DIR" && forge script script/BootstrapIdentityCompliance.s.sol:BootstrapIdentityCompliance --rpc-url "$RPC_URL" --broadcast)
+  INVESTOR_WALLET="$(jq -r '.identityCompliance.investorWallet' "$MANIFEST")"
+  local verified
+  verified="$(cast call "$(jq -r '.identityRegistry' "$MANIFEST")" 'isVerified(address)(bool)' "$INVESTOR_WALLET" --rpc-url "$RPC_URL")"
+  [[ "$verified" == "true" ]] || die "Synthetic investor identity did not pass IdentityRegistry.isVerified"
+  log "ONCHAINID bootstrap verified for investor $INVESTOR_WALLET"
+}
+
+deploy_chain() {
+  log "Compiling ERC-3643 workspace"
+  (cd "$CONTRACTS_DIR" && forge build)
+  log "Deploying official ERC-3643 contracts"
+  (cd "$CONTRACTS_DIR" && forge script script/DeployERC3643.s.sol:DeployERC3643 --rpc-url "$RPC_URL" --broadcast)
+  verify_deployment
+  bootstrap_identity
+}
+
+start_api() {
+  [[ -d "$API_DIR/node_modules" ]] || die "API dependencies missing. Run npm ci (or npm install) in apps/api first."
+  [[ -f "$API_DIR/.env" ]] || die "Missing apps/api/.env. Configure DATABASE_URL before starting the API."
+  if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+    die "An API already responds on port 3000. Stop it before running retp-lab up, to avoid using stale blockchain configuration."
+  fi
+  log "Preparing Prisma client and local database schema"
+  (cd "$API_DIR" && npm run prisma:generate)
+  if [[ -d "$API_DIR/prisma/migrations" ]] && find "$API_DIR/prisma/migrations" -mindepth 1 -maxdepth 1 -type d -print -quit | grep -q .; then
+    (cd "$API_DIR" && npm run prisma:deploy)
+  else
+    log "No committed Prisma migrations found; applying the current lab schema with prisma db push (without --accept-data-loss)"
+    (cd "$API_DIR" && npx prisma db push)
+  fi
+  log "Starting NestJS with addresses from the new deployment manifest"
+  setsid bash -c 'cd "$1" || exit 1; shift; exec env -u RETP_TOKEN_ADDRESS -u BLOCKCHAIN_RPC_URL -u BLOCKCHAIN_CHAIN_ID RETP_TOKEN_ADDRESS="$1" BLOCKCHAIN_RPC_URL="$2" BLOCKCHAIN_CHAIN_ID="$3" npm run start:dev' _ "$API_DIR" "$TOKEN_ADDRESS" "$RPC_URL" "$CHAIN_ID" \
+    >"$RUNTIME_DIR/api.log" 2>&1 < /dev/null &
+  echo "$!" > "$RUNTIME_DIR/api.pid"
+  for _ in {1..45}; do
+    if curl -fsS http://127.0.0.1:3000/api/blockchain/token >"$RUNTIME_DIR/token-snapshot.json" 2>/dev/null; then
+      local api_token api_ir
+      api_token="$(jq -r '.token.address' "$RUNTIME_DIR/token-snapshot.json")"
+      api_ir="$(jq -r '.token.identityRegistry' "$RUNTIME_DIR/token-snapshot.json")"
+      [[ "${api_token,,}" == "${TOKEN_ADDRESS,,}" ]] || die "API token address does not match the fresh manifest"
+      [[ "$api_ir" != "0x0000000000000000000000000000000000000000" ]] || die "API reports a zero Identity Registry address"
+      log "API ready and connected to the current ERC-3643 deployment"
+      return
+    fi
+    sleep 1
+  done
+  die "API did not become ready. Inspect $RUNTIME_DIR/api.log"
+}
+
+status() {
+  log "PostgreSQL:"
+  if docker inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
+    docker inspect -f '  container={{.Name}} running={{.State.Running}}' "$POSTGRES_CONTAINER"
+  else
+    log "  container not found"
+  fi
+  log "Anvil:"
+  if cast chain-id --rpc-url "$RPC_URL" 2>/dev/null; then
+    cast block-number --rpc-url "$RPC_URL" | sed 's/^/  block=/'
+  else
+    log "  unavailable"
+  fi
+  log "API:"
+  curl -fsS http://127.0.0.1:3000/api/blockchain/status 2>/dev/null | jq . || log "  unavailable"
+  if [[ -s "$MANIFEST" ]] && cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
+    log "Deployment manifest:"
+    jq '{chainId, token, identityRegistry, compliance, identityCompliance}' "$MANIFEST"
+  fi
+}
+
+up() {
+  require_tools
+  ensure_runtime_dir
+  load_config
+  start_postgres
+  start_anvil
+  local candidate token_code
+  if [[ -s "$MANIFEST" ]]; then
+    candidate="$(jq -r '.token // empty' "$MANIFEST")"
+  else
+    candidate=""
+  fi
+
+  if [[ -z "$candidate" ]]; then
+    deploy_chain
+  else
+    token_code="$(cast code "$candidate" --rpc-url "$RPC_URL" 2>/dev/null || true)"
+    if [[ -z "$token_code" || "$token_code" == "0x" || "$token_code" == "0x0" ]]; then
+      deploy_chain
+    else
+      TOKEN_ADDRESS="$candidate"
+      verify_deployment
+      if ! jq -e '.identityCompliance.investorWallet' "$MANIFEST" >/dev/null 2>&1; then
+        bootstrap_identity
+      else
+        log "Existing ONCHAINID bootstrap detected; preserving its current on-chain state"
+      fi
+    fi
+  fi
+  start_api
+  status
+}
+
+reset_chain() {
+  require_tools
+  ensure_runtime_dir
+  load_config
+  stop_pid_file "$RUNTIME_DIR/api.pid"
+  if pid_is_running "$RUNTIME_DIR/anvil.pid"; then
+    stop_pid_file "$RUNTIME_DIR/anvil.pid"
+  elif cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
+    log "Resetting manually started local Anvil through anvil_reset"
+    cast rpc anvil_reset --rpc-url "$RPC_URL" >/dev/null
+  fi
+  rm -f "$MANIFEST"
+  start_anvil
+  deploy_chain
+  start_api
+  status
+}
+
+down() {
+  ensure_runtime_dir
+  stop_pid_file "$RUNTIME_DIR/api.pid"
+  stop_pid_file "$RUNTIME_DIR/anvil.pid"
+  if docker inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
+    local running
+    running="$(docker inspect -f '{{.State.Running}}' "$POSTGRES_CONTAINER")"
+    [[ "$running" == "true" ]] && docker stop "$POSTGRES_CONTAINER" >/dev/null
+  fi
+  log "Stopped managed API, Anvil and PostgreSQL container. PostgreSQL volume was not removed."
+}
+
+logs() {
+  ensure_runtime_dir
+  for file in "$RUNTIME_DIR/anvil.log" "$RUNTIME_DIR/api.log"; do
+    if [[ -f "$file" ]]; then
+      printf '\n===== %s =====\n' "$file"
+      tail -n 80 "$file"
+    fi
+  done
+}
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/retp-lab <command>
+
+Commands:
+  up          Start PostgreSQL, Anvil, deploy/configure ERC-3643 and start the API
+  down        Stop managed processes and the PostgreSQL container (preserve volume)
+  status      Show PostgreSQL, Anvil, API and deployment status
+  reset-chain Recreate Anvil and redeploy/reconfigure contracts; PostgreSQL is preserved
+  logs        Show the latest Anvil and API logs
+EOF
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  status) status ;;
+  reset-chain) reset_chain ;;
+  logs) logs ;;
+  *) usage; exit 2 ;;
+esac
