@@ -9,6 +9,7 @@ Requirements:
 - Foundry (`anvil`, `cast`, `forge`), `jq`, `curl`, Node.js/npm.
 - ERC-3643 submodule and Foundry/npm dependencies installed as documented in `apps/contracts/README.md`.
 - API dependencies installed in `apps/api` and an existing `apps/api/.env` with `DATABASE_URL`.
+- Web dependencies installed in `apps/web` (`npm install`).
 
 Create the local secret file:
 
@@ -39,7 +40,8 @@ The command:
 5. verifies token-to-registry/compliance bindings and the investor's `isVerified` state;
 6. generates the Prisma client and applies the lab schema (using committed migrations when available, otherwise non-destructive `prisma db push` without `--accept-data-loss`);
 7. starts NestJS with `RETP_TOKEN_ADDRESS` taken from the new deployment manifest, overriding stale inherited blockchain variables;
-8. checks that the API reports the same token address.
+8. checks that the API reports the same token address;
+9. starts the React web application at `http://127.0.0.1:5173`.
 
 If Anvil and a valid deployment are already running, the command preserves that chain and does not run the one-time bootstrap twice.
 
@@ -52,9 +54,9 @@ If Anvil and a valid deployment are already running, the command preserves that 
 ./scripts/retp-lab reset-chain
 ```
 
-- `down` stops the manager's API and Anvil processes and stops the PostgreSQL container. It does not remove the PostgreSQL container or volume.
+- `down` stops the manager's web, API and Anvil processes and stops the PostgreSQL container. It does not remove the PostgreSQL container or volume.
 - `reset-chain` stops the managed API and Anvil, removes the old local deployment manifest, creates a fresh Anvil chain, redeploys ERC-3643, reruns the synthetic identity bootstrap and restarts the API. PostgreSQL data is preserved.
-- `logs` displays the latest local Anvil/API log tails. Full logs and PID files live under `/tmp/retp-lab`.
+- `logs` displays the latest local Anvil/API/web log tails. Full logs and PID files live under `/tmp/retp-lab`.
 
 ## Safety and operational boundaries
 
@@ -63,7 +65,7 @@ If Anvil and a valid deployment are already running, the command preserves that 
 - The manager never removes Docker volumes and never runs `docker compose down -v`.
 - A running Anvil RPC is not reset by `up`; use `reset-chain` for an intentional clean chain.
 - If an unmanaged API already occupies port 3000, `up` fails rather than silently accepting a process with stale environment variables.
-- The API remains read-only. No private key is passed to NestJS.
+- The API remains read-only for blockchain operations. No private key is passed to NestJS. The browser communicates with NestJS through the Vite `/api` development proxy and never connects directly to the Anvil RPC.
 - The first version does not mint investor tokens and does not change legal/corporate records.
 - PostgreSQL container startup assumes the infrastructure baseline has already created `retp-postgres`. If it does not exist, the command stops with an explicit instruction; it will not silently create a second database.
 
