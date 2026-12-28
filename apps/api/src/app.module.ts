@@ -4,9 +4,10 @@ import { BigIntSerializationInterceptor } from './infrastructure/http/bigint-ser
 import { HealthModule } from './modules/health/health.module';
 import { SpvsModule } from './modules/spvs/spvs.module';
 import { BlockchainModule } from './modules/blockchain/blockchain.module';
+import { InvestorsModule } from './modules/investors/investors.module';
 
 @Module({
-  imports: [PrismaModule, HealthModule, SpvsModule, BlockchainModule],
+  imports: [PrismaModule, HealthModule, SpvsModule, BlockchainModule, InvestorsModule],
   providers: [BigIntSerializationInterceptor],
 })
 export class AppModule {}
