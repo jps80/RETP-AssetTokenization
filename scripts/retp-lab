@@ -160,9 +160,8 @@ start_api() {
     (cd "$API_DIR" && npx prisma db push)
   fi
   log "Starting NestJS with addresses from the new deployment manifest"
-  setsid env -u RETP_TOKEN_ADDRESS -u BLOCKCHAIN_RPC_URL -u BLOCKCHAIN_CHAIN_ID \
-    RETP_TOKEN_ADDRESS="$TOKEN_ADDRESS" BLOCKCHAIN_RPC_URL="$RPC_URL" BLOCKCHAIN_CHAIN_ID="$CHAIN_ID" \
-    npm run start:dev >"$RUNTIME_DIR/api.log" 2>&1 < /dev/null &
+  setsid bash -c 'cd "$1" || exit 1; shift; exec env -u RETP_TOKEN_ADDRESS -u BLOCKCHAIN_RPC_URL -u BLOCKCHAIN_CHAIN_ID RETP_TOKEN_ADDRESS="$1" BLOCKCHAIN_RPC_URL="$2" BLOCKCHAIN_CHAIN_ID="$3" npm run start:dev' _ "$API_DIR" "$TOKEN_ADDRESS" "$RPC_URL" "$CHAIN_ID" \
+    >"$RUNTIME_DIR/api.log" 2>&1 < /dev/null &
   echo "$!" > "$RUNTIME_DIR/api.pid"
   for _ in {1..45}; do
     if curl -fsS http://127.0.0.1:3000/api/blockchain/token >"$RUNTIME_DIR/token-snapshot.json" 2>/dev/null; then
