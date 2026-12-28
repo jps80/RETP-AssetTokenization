@@ -31,3 +31,13 @@ Vite proxies `/api/*` requests to the NestJS API at `http://127.0.0.1:3000`. No 
 - Explicit unavailable / not-yet-implemented states for domains that do not yet have complete application workflows.
 
 The create-SPV form persists an operational SPV, one capital class and an initial capital event through the existing API. It does not establish legal ownership, update the corporate shareholder register or mint tokens.
+
+
+## UI-02 scope — Investor Management
+
+- Create and list synthetic investor references.
+- Associate an EVM wallet and chain ID with an investor; associations remain PENDING.
+- Read wallet registration and verification from the configured ERC-3643 Identity Registry.
+- Display persisted ONCHAINID and claim metadata separately from live on-chain eligibility.
+
+No personal data is collected. Wallet association does not prove wallet control. No blockchain write, claim issuance, identity deployment or KYC decision is performed by this UI.
