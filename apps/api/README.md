@@ -94,3 +94,33 @@ Read endpoints:
 The token endpoint rejects an unexpected chain ID and requires a configured token address. BigInt values are serialized as decimal strings by the existing API interceptor.
 
 This is an infrastructure observability slice, not an issuance capability. Transaction signing, identity registration, claim issuance and minting remain out of scope until the separate Signing Service and authorization workflow are implemented.
+
+
+## Identity and compliance — I-05 initial slice
+
+The Prisma schema now defines the operational persistence baseline for:
+- `Investor`: synthetic investor reference and lifecycle status; no personal identity data.
+- `Wallet`: investor association, chain ID, address and lifecycle status.
+- `OnchainIdentity`: ONCHAINID contract address, chain and lifecycle status.
+- `Claim`: claim topic, issuer address, optional claim identifier, validity window and lifecycle status.
+
+Apply the schema change in the local development database from this directory:
+
+```bash
+npm run prisma:generate
+npm run prisma:migrate -- --name add_identity_compliance
+npm run build
+npm test
+```
+
+The existing read-only blockchain adapter also exposes:
+
+- `GET /api/blockchain/identity/:walletAddress`: reads the wallet's ONCHAINID address and `isVerified` result from the Identity Registry currently bound to the configured token.
+
+The eligibility endpoint pins its reads to one block and checks the configured chain ID. It reports the on-chain state; it does not infer eligibility from PostgreSQL.
+
+### Deliberate I-05 boundary
+
+This is the first persistence and read-side slice, not the complete identity lifecycle. It does not yet deploy ONCHAINID contracts, sign or issue claims, register identities, or mutate Trusted Issuers / Claim Topics registries. Those state-changing operations must be routed through the isolated Signing Service and policy controls in I-06. Do not put an Anvil private key in the NestJS API to bypass that boundary.
+
+Claim rows are operational metadata only. A row marked `ISSUED` is not cryptographic proof that a claim exists or is valid on-chain; eligibility remains the Identity Registry's `isVerified` result.

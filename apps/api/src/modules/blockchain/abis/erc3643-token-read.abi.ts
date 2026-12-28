@@ -48,4 +48,18 @@ export const ERC3643_TOKEN_READ_ABI = [
     inputs: [],
     outputs: [{ name: '', type: 'address' }],
   },
+  {
+    type: 'function',
+    name: 'identity',
+    stateMutability: 'view',
+    inputs: [{ name: '_userAddress', type: 'address' }],
+    outputs: [{ name: '', type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'isVerified',
+    stateMutability: 'view',
+    inputs: [{ name: '_userAddress', type: 'address' }],
+    outputs: [{ name: '', type: 'bool' }],
+  },
 ] as const;

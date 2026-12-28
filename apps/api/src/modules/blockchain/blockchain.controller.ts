@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Param } from '@nestjs/common';
 import { BlockchainService } from './blockchain.service';
 
 @Controller('blockchain')
@@ -8,6 +8,11 @@ export class BlockchainController {
   @Get('status')
   getStatus() {
     return this.blockchainService.getStatus();
+  }
+
+  @Get('identity/:walletAddress')
+  getWalletEligibility(@Param('walletAddress') walletAddress: string) {
+    return this.blockchainService.getWalletEligibility(walletAddress);
   }
 
   @Get('token')
