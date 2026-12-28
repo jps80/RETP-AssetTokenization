@@ -8,7 +8,7 @@ CONFIG_FILE="$ROOT_DIR/scripts/config/retp-lab.env"
 RUNTIME_DIR="${RETP_LAB_RUNTIME_DIR:-/tmp/retp-lab}"
 RPC_URL="http://127.0.0.1:8545"
 CHAIN_ID="31337"
-POSTGRES_CONTAINER="${RETP_POSTGRES_CONTAINER:-retp-postgres-v03}"
+POSTGRES_CONTAINER="${RETP_POSTGRES_CONTAINER:-retp-postgres}"
 MANIFEST="$CONTRACTS_DIR/deployments/anvil-31337.json"
 TOKEN_ADDRESS=""
 INVESTOR_WALLET=""
@@ -56,7 +56,14 @@ stop_pid_file() {
 
 start_postgres() {
   if ! docker inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
-    die "PostgreSQL container '$POSTGRES_CONTAINER' does not exist. Create it using the RETP infrastructure Compose baseline first; no database or volume will be created or deleted by this command."
+    # Backward-compatible fallback for local environments created with the
+    # earlier Compose container name. Never create or remove a DB container.
+    if [[ "$POSTGRES_CONTAINER" == "retp-postgres-v03" ]] && docker inspect "retp-postgres" >/dev/null 2>&1; then
+      log "Configured container name retp-postgres-v03 not found; using existing retp-postgres container"
+      POSTGRES_CONTAINER="retp-postgres"
+    else
+      die "PostgreSQL container '$POSTGRES_CONTAINER' does not exist. Check RETP_POSTGRES_CONTAINER; no database or volume will be created or deleted by this command."
+    fi
   fi
   local running
   running="$(docker inspect -f '{{.State.Running}}' "$POSTGRES_CONTAINER")"
