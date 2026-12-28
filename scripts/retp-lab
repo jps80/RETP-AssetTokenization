@@ -136,6 +136,7 @@ deploy_chain() {
   (cd "$CONTRACTS_DIR" && forge script script/DeployERC3643.s.sol:DeployERC3643 --rpc-url "$RPC_URL" --broadcast)
   verify_deployment
   bootstrap_identity
+}
 
 start_api() {
   [[ -d "$API_DIR/node_modules" ]] || die "API dependencies missing. Run npm ci (or npm install) in apps/api first."
