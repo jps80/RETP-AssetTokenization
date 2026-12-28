@@ -124,3 +124,39 @@ The eligibility endpoint pins its reads to one block and checks the configured c
 This is the first persistence and read-side slice, not the complete identity lifecycle. It does not yet deploy ONCHAINID contracts, sign or issue claims, register identities, or mutate Trusted Issuers / Claim Topics registries. Those state-changing operations must be routed through the isolated Signing Service and policy controls in I-06. Do not put an Anvil private key in the NestJS API to bypass that boundary.
 
 Claim rows are operational metadata only. A row marked `ISSUED` is not cryptographic proof that a claim exists or is valid on-chain; eligibility remains the Identity Registry's `isVerified` result.
+
+
+## Local ONCHAINID / KYC claim bootstrap — I-05 follow-up
+
+A Foundry script now configures a complete synthetic KYC path against the previously deployed ERC-3643 proxies:
+
+1. Links Identity Registry to Identity Registry Storage and grants the local deployer the Identity Registry agent role.
+2. Adds claim topic `1` to Claim Topics Registry.
+3. Deploys a ClaimIssuer and registers a distinct issuer-signing key.
+4. Registers that issuer as trusted for claim topic `1`.
+5. Deploys an ONCHAINID Identity controlled by a separate synthetic investor wallet.
+6. Signs a synthetic `KYC_APPROVED` claim with the issuer key and adds it to the investor identity.
+7. Registers the identity in Identity Registry and asserts that `isVerified(investorWallet)` is true.
+
+Run it from `apps/contracts` after deploying ERC-3643 to a **fresh Anvil chain**:
+
+```bash
+export ANVIL_PRIVATE_KEY="<local deployer private key>"
+export ANVIL_INVESTOR_PRIVATE_KEY="<different local investor private key>"
+export ANVIL_ISSUER_SIGNER_PRIVATE_KEY="<third local issuer-signing private key>"
+
+forge script script/BootstrapIdentityCompliance.s.sol:BootstrapIdentityCompliance \
+  --rpc-url http://127.0.0.1:8545 \
+  --broadcast
+```
+
+Use only disposable Anvil accounts and keep these values outside source control. The script is intentionally a one-time bootstrap for a fresh deployment; it is not idempotent and should not be run twice against the same registry state. It writes the resulting public addresses and verification result under `.identityCompliance` in `deployments/anvil-31337.json`; private keys are never written to the manifest.
+
+Then query the API using the `investorWallet` value from the manifest:
+
+```bash
+INVESTOR_WALLET=$(jq -r '.identityCompliance.investorWallet' ../contracts/deployments/anvil-31337.json)
+curl -i "http://localhost:3000/api/blockchain/identity/$INVESTOR_WALLET"
+```
+
+Expected on-chain result: `registered=true` and `isVerified=true`. The API remains read-only. This is a synthetic technical demonstration, not a KYC process, identity attestation, legal investor onboarding, or production-ready issuer governance. The claim payload and URI contain no real personal data.

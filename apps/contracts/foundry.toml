@@ -9,6 +9,7 @@ auto_detect_solc = false
 optimizer = true
 optimizer_runs = 200
 bytecode_hash = "ipfs"
+fs_permissions = [{ access = "read-write", path = "./deployments" }]
 cbor_metadata = true
 remappings = [
   "ERC3643/=lib/erc3643/",
