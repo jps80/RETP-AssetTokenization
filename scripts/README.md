@@ -37,7 +37,7 @@ The command:
 3. compiles and deploys the official ERC-3643 contracts if no live deployment is present;
 4. configures Identity Registry, claim topic 1, trusted issuer and synthetic investor ONCHAINID on a fresh chain;
 5. verifies token-to-registry/compliance bindings and the investor's `isVerified` state;
-6. runs Prisma generate and deploys committed migrations;
+6. generates the Prisma client and applies the lab schema (using committed migrations when available, otherwise non-destructive `prisma db push` without `--accept-data-loss`);
 7. starts NestJS with `RETP_TOKEN_ADDRESS` taken from the new deployment manifest, overriding stale inherited blockchain variables;
 8. checks that the API reports the same token address.
 
