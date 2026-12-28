@@ -145,6 +145,56 @@ export class BlockchainService {
     };
   }
 
+  async getWalletEligibility(walletAddress: string) {
+    if (!this.tokenAddress) {
+      throw new ServiceUnavailableException(
+        'RETP_TOKEN_ADDRESS is not configured.',
+      );
+    }
+
+    const wallet = getAddress(walletAddress);
+    const chainId = await this.client.getChainId();
+    if (chainId !== this.expectedChainId) {
+      throw new ServiceUnavailableException(
+        `Unexpected chain ID: expected ${this.expectedChainId}, received ${chainId}.`,
+      );
+    }
+
+    const blockNumber = await this.client.getBlockNumber();
+    const registryAddress = await this.client.readContract({
+      address: this.tokenAddress,
+      abi: ERC3643_TOKEN_READ_ABI,
+      functionName: 'identityRegistry',
+      blockNumber,
+    });
+    const [identityAddress, isVerified] = await Promise.all([
+      this.client.readContract({
+        address: registryAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'identity',
+        args: [wallet],
+        blockNumber,
+      }),
+      this.client.readContract({
+        address: registryAddress,
+        abi: ERC3643_TOKEN_READ_ABI,
+        functionName: 'isVerified',
+        args: [wallet],
+        blockNumber,
+      }),
+    ]);
+
+    return {
+      chainId,
+      blockNumber,
+      walletAddress: wallet,
+      identityRegistry: registryAddress,
+      identityAddress,
+      registered: identityAddress !== '0x0000000000000000000000000000000000000000',
+      isVerified,
+    };
+  }
+
   private parseChainId(value: string): number {
     const parsed = Number(value);
     if (!Number.isSafeInteger(parsed) || parsed <= 0) {
