@@ -305,7 +305,7 @@ usage() {
 Usage: ./scripts/retp-lab <command>
 
 Commands:
-  up          Start PostgreSQL, Anvil, deploy/configure ERC-3643 and start the API
+  up          Start PostgreSQL, Anvil, ERC-3643, API and web application
   down        Stop managed processes and the PostgreSQL container (preserve volume)
   status      Show PostgreSQL, Anvil, API and deployment status
   reset-chain Recreate Anvil and redeploy/reconfigure contracts; PostgreSQL is preserved
