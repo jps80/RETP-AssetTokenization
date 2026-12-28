@@ -42,7 +42,18 @@ type TokenSnapshot = {
 
 type View = 'overview' | 'spvs' | 'investors' | 'capital' | 'identity' | 'token' | 'operations';
 
-const navGroups = [
+type NavigationItem = {
+  id: View;
+  label: string;
+  icon: string;
+};
+
+type NavigationGroup = {
+  title: string;
+  items: NavigationItem[];
+};
+
+const navGroups: NavigationGroup[] = [
   { title: 'WORKSPACE', items: [{ id: 'overview', label: 'Overview', icon: '◫' }] },
   { title: 'ASSET OPERATIONS', items: [
     { id: 'spvs', label: 'SPV management', icon: '▦' },
@@ -54,7 +65,7 @@ const navGroups = [
     { id: 'token', label: 'Token infrastructure', icon: '⬡' },
     { id: 'operations', label: 'Operations', icon: '⇄' },
   ] },
-] as const;
+];
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
