@@ -23,12 +23,6 @@ Edit `scripts/config/retp-lab.env` and place three **disposable Anvil private ke
 
 The three accounts must be distinct. The file is git-ignored. Do not put production keys or real investor keys in this file. Anvil starts with its deterministic development mnemonic by default, so the same local account keys can be reused across clean local chain restarts.
 
-Make the command executable after checkout:
-
-```bash
-chmod +x scripts/retp-lab
-```
-
 ## Daily workflow
 
 From the repository root:
