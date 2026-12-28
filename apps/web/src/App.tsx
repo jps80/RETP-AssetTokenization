@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 
 type Spv = {
   id: string;
@@ -108,10 +108,11 @@ function App() {
   const totalUnits = useMemo(() => spvs.reduce((sum, item) =>
     sum + (item.capitalEvents ?? []).reduce((n, event) => n + Number(event.legallyCreatedUnits), 0), 0), [spvs]);
 
-  async function createSpv(event: React.FormEvent<HTMLFormElement>) {
+  async function createSpv(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const payload = Object.fromEntries(form.entries());
+    if (!payload.effectiveDate) delete payload.effectiveDate;
     setSaving(true);
     setError('');
     try {
