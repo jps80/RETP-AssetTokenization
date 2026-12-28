@@ -179,6 +179,29 @@ start_api() {
   die "API did not become ready. Inspect $RUNTIME_DIR/api.log"
 }
 
+start_web() {
+  [[ -d "$WEB_DIR/node_modules" ]] || die "Web dependencies missing. Run npm install in apps/web first."
+  if curl -fsS http://127.0.0.1:5173/ >/dev/null 2>&1; then
+    if pid_is_running "$RUNTIME_DIR/web.pid"; then
+      log "Web application already running at http://127.0.0.1:5173"
+      return
+    fi
+    die "A web application already responds on port 5173 but is not managed by retp-lab."
+  fi
+  log "Starting RETP web application"
+  setsid bash -c 'cd "$1" || exit 1; exec npm run dev -- --host 127.0.0.1' _ "$WEB_DIR" \
+    >"$RUNTIME_DIR/web.log" 2>&1 < /dev/null &
+  echo "$!" > "$RUNTIME_DIR/web.pid"
+  for _ in {1..30}; do
+    if curl -fsS http://127.0.0.1:5173/ >/dev/null 2>&1; then
+      log "Web application ready at http://127.0.0.1:5173"
+      return
+    fi
+    sleep 1
+  done
+  die "Web application did not become ready. Inspect $RUNTIME_DIR/web.log"
+}
+
 status() {
   log "PostgreSQL:"
   if docker inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
@@ -194,6 +217,8 @@ status() {
   fi
   log "API:"
   curl -fsS http://127.0.0.1:3000/api/blockchain/status 2>/dev/null | jq . || log "  unavailable"
+  log "Web:"
+  curl -fsS http://127.0.0.1:5173/ >/dev/null 2>&1 && log "  http://127.0.0.1:5173 (available)" || log "  unavailable"
   if [[ -s "$MANIFEST" ]] && cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
     log "Deployment manifest:"
     jq '{chainId, token, identityRegistry, compliance, identityCompliance}' "$MANIFEST"
@@ -230,6 +255,7 @@ up() {
     fi
   fi
   start_api
+  start_web
   status
 }
 
@@ -253,6 +279,7 @@ reset_chain() {
 
 down() {
   ensure_runtime_dir
+  stop_pid_file "$RUNTIME_DIR/web.pid"
   stop_pid_file "$RUNTIME_DIR/api.pid"
   stop_pid_file "$RUNTIME_DIR/anvil.pid"
   if docker inspect "$POSTGRES_CONTAINER" >/dev/null 2>&1; then
@@ -260,7 +287,7 @@ down() {
     running="$(docker inspect -f '{{.State.Running}}' "$POSTGRES_CONTAINER")"
     [[ "$running" == "true" ]] && docker stop "$POSTGRES_CONTAINER" >/dev/null
   fi
-  log "Stopped managed API, Anvil and PostgreSQL container. PostgreSQL volume was not removed."
+  log "Stopped managed web application, API, Anvil and PostgreSQL container. PostgreSQL volume was not removed."
 }
 
 logs() {
