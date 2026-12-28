@@ -116,12 +116,7 @@ verify_deployment() {
   log "ERC-3643 deployment verified: token=$TOKEN_ADDRESS"
 }
 
-deploy_chain() {
-  log "Compiling ERC-3643 workspace"
-  (cd "$CONTRACTS_DIR" && forge build)
-  log "Deploying official ERC-3643 contracts"
-  (cd "$CONTRACTS_DIR" && forge script script/DeployERC3643.s.sol:DeployERC3643 --rpc-url "$RPC_URL" --broadcast)
-  verify_deployment
+bootstrap_identity() {
   log "Configuring synthetic ONCHAINID and KYC issuer"
   (cd "$CONTRACTS_DIR" && forge script script/BootstrapIdentityCompliance.s.sol:BootstrapIdentityCompliance --rpc-url "$RPC_URL" --broadcast)
   INVESTOR_WALLET="$(jq -r '.identityCompliance.investorWallet' "$MANIFEST")"
@@ -130,6 +125,14 @@ deploy_chain() {
   [[ "$verified" == "true" ]] || die "Synthetic investor identity did not pass IdentityRegistry.isVerified"
   log "ONCHAINID bootstrap verified for investor $INVESTOR_WALLET"
 }
+
+deploy_chain() {
+  log "Compiling ERC-3643 workspace"
+  (cd "$CONTRACTS_DIR" && forge build)
+  log "Deploying official ERC-3643 contracts"
+  (cd "$CONTRACTS_DIR" && forge script script/DeployERC3643.s.sol:DeployERC3643 --rpc-url "$RPC_URL" --broadcast)
+  verify_deployment
+  bootstrap_identity
 
 start_api() {
   [[ -d "$API_DIR/node_modules" ]] || die "API dependencies missing. Run npm ci (or npm install) in apps/api first."
@@ -186,11 +189,28 @@ up() {
   load_config
   start_postgres
   start_anvil
-  if [[ ! -s "$MANIFEST" ]] || ! cast code "$(jq -r '.token // "0x0000000000000000000000000000000000000000"' "$MANIFEST" 2>/dev/null)" --rpc-url "$RPC_URL" 2>/dev/null | grep -qv '^0x$'; then
+  local candidate token_code
+  if [[ -s "$MANIFEST" ]]; then
+    candidate="$(jq -r '.token // empty' "$MANIFEST")"
+  else
+    candidate=""
+  fi
+
+  if [[ -z "$candidate" ]]; then
     deploy_chain
   else
-    TOKEN_ADDRESS="$(jq -r '.token' "$MANIFEST")"
-    log "Existing manifest and contracts detected; skipping one-time deployment/bootstrap"
+    token_code="$(cast code "$candidate" --rpc-url "$RPC_URL" 2>/dev/null || true)"
+    if [[ -z "$token_code" || "$token_code" == "0x" || "$token_code" == "0x0" ]]; then
+      deploy_chain
+    else
+      TOKEN_ADDRESS="$candidate"
+      verify_deployment
+      if ! jq -e '.identityCompliance.investorWallet' "$MANIFEST" >/dev/null 2>&1; then
+        bootstrap_identity
+      else
+        log "Existing ONCHAINID bootstrap detected; preserving its current on-chain state"
+      fi
+    fi
   fi
   start_api
   status
