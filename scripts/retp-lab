@@ -78,6 +78,9 @@ start_postgres() {
 
 start_anvil() {
   if cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
+    local actual
+    actual="$(cast chain-id --rpc-url "$RPC_URL")"
+    [[ "$actual" == "$CHAIN_ID" ]] || die "An RPC service is already listening on port 8545 but reports chain ID $actual (expected $CHAIN_ID)"
     log "Anvil already responds on $RPC_URL; preserving the running chain"
     return
   fi
@@ -221,7 +224,12 @@ reset_chain() {
   ensure_runtime_dir
   load_config
   stop_pid_file "$RUNTIME_DIR/api.pid"
-  stop_pid_file "$RUNTIME_DIR/anvil.pid"
+  if pid_is_running "$RUNTIME_DIR/anvil.pid"; then
+    stop_pid_file "$RUNTIME_DIR/anvil.pid"
+  elif cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
+    log "Resetting manually started local Anvil through anvil_reset"
+    cast rpc anvil_reset --rpc-url "$RPC_URL" >/dev/null
+  fi
   rm -f "$MANIFEST"
   start_anvil
   deploy_chain
