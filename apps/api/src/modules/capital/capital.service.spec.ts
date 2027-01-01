@@ -11,54 +11,82 @@ describe('CapitalService', () => {
   };
   let service: CapitalService;
 
+  function useTransaction(tx: object) {
+    prisma.$transaction.mockImplementation((callback: (client: never) => unknown) => callback(tx as never));
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
     service = new CapitalService(prisma as never);
   });
 
   it('creates a subscription for an existing investor and draft event', async () => {
-    prisma.capitalEvent.findUnique.mockResolvedValue({ id: 'event-1', status: 'DRAFT' });
-    prisma.investor.findUnique.mockResolvedValue({ id: 'investor-1' });
-    prisma.capitalSubscription.create.mockResolvedValue({ id: 'subscription-1', requestedUnits: 1200n });
-
+    const tx = {
+      capitalEvent: { findUnique: jest.fn().mockResolvedValue({ id: 'event-1', status: 'DRAFT' }) },
+      investor: { findUnique: jest.fn().mockResolvedValue({ id: 'investor-1' }) },
+      capitalSubscription: { create: jest.fn().mockResolvedValue({ id: 'subscription-1', requestedUnits: 1200n }) },
+    };
+    useTransaction(tx);
     const result = await service.createSubscription('event-1', { investorId: 'investor-1', requestedUnits: '1200' });
     expect(result.id).toBe('subscription-1');
-    expect(prisma.capitalSubscription.create).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.capitalSubscription.create).toHaveBeenCalledWith(expect.objectContaining({
       data: { capitalEventId: 'event-1', investorId: 'investor-1', requestedUnits: 1200n },
     }));
   });
 
   it('rejects subscriptions for a non-draft event', async () => {
-    prisma.capitalEvent.findUnique.mockResolvedValue({ id: 'event-1', status: 'VALIDATED' });
+    const tx = {
+      capitalEvent: { findUnique: jest.fn().mockResolvedValue({ id: 'event-1', status: 'VALIDATED' }) },
+      investor: { findUnique: jest.fn() },
+      capitalSubscription: { create: jest.fn() },
+    };
+    useTransaction(tx);
     await expect(service.createSubscription('event-1', { investorId: 'investor-1', requestedUnits: '10' }))
       .rejects.toBeInstanceOf(ConflictException);
+    expect(tx.capitalSubscription.create).not.toHaveBeenCalled();
   });
 
   it('rejects a subscription when the event does not exist', async () => {
-    prisma.capitalEvent.findUnique.mockResolvedValue(null);
+    const tx = {
+      capitalEvent: { findUnique: jest.fn().mockResolvedValue(null) },
+      investor: { findUnique: jest.fn() },
+      capitalSubscription: { create: jest.fn() },
+    };
+    useTransaction(tx);
     await expect(service.createSubscription('missing', { investorId: 'investor-1', requestedUnits: '10' }))
       .rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects an allocation above the subscribed units', async () => {
-    prisma.capitalSubscription.findUnique.mockResolvedValue({
-      id: 'subscription-1', requestedUnits: 100n, allocation: null,
-      capitalEvent: { id: 'event-1', status: 'DRAFT' },
-    });
+    const tx = {
+      capitalSubscription: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'subscription-1', requestedUnits: 100n, allocation: null,
+          capitalEvent: { id: 'event-1', status: 'DRAFT' },
+        }),
+      },
+      capitalAllocation: { create: jest.fn() },
+    };
+    useTransaction(tx);
     await expect(service.createAllocation('subscription-1', { allocatedUnits: '101' }))
       .rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.capitalAllocation.create).not.toHaveBeenCalled();
+    expect(tx.capitalAllocation.create).not.toHaveBeenCalled();
   });
 
   it('updates a draft allocation without allowing it to exceed requested units', async () => {
-    prisma.capitalAllocation.findUnique.mockResolvedValue({
-      id: 'allocation-1', status: 'DRAFT',
-      subscription: { requestedUnits: 800n, capitalEvent: { status: 'DRAFT' } },
-    });
-    prisma.capitalAllocation.update.mockResolvedValue({ id: 'allocation-1', allocatedUnits: 700n });
+    const tx = {
+      capitalAllocation: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'allocation-1', status: 'DRAFT',
+          subscription: { requestedUnits: 800n, capitalEvent: { status: 'DRAFT' } },
+        }),
+        update: jest.fn().mockResolvedValue({ id: 'allocation-1', allocatedUnits: 700n }),
+      },
+    };
+    useTransaction(tx);
     const result = await service.updateAllocation('allocation-1', { allocatedUnits: '700' });
     expect(result.allocatedUnits).toBe(700n);
-    expect(prisma.capitalAllocation.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.capitalAllocation.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'allocation-1' }, data: { allocatedUnits: 700n },
     }));
   });
@@ -75,7 +103,7 @@ describe('CapitalService', () => {
         update: jest.fn().mockResolvedValue({ ...allocation, status: 'APPROVED' }),
       },
     };
-    prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => callback(tx));
+    useTransaction(tx);
     const result = await service.approveAllocation('allocation-1');
     expect(result.status).toBe('APPROVED');
     expect(tx.capitalAllocation.update).toHaveBeenCalledWith(expect.objectContaining({
@@ -95,33 +123,37 @@ describe('CapitalService', () => {
         update: jest.fn(),
       },
     };
-    prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => callback(tx));
+    useTransaction(tx);
     await expect(service.approveAllocation('allocation-1')).rejects.toBeInstanceOf(ConflictException);
     expect(tx.capitalAllocation.update).not.toHaveBeenCalled();
   });
 
   it('does not validate an event while a subscription has no allocation', async () => {
-    const event = {
-      id: 'event-1', status: 'DRAFT', legallyCreatedUnits: 14000n,
-      subscriptions: [{ allocation: null }],
-    };
     const tx = {
-      capitalEvent: { findUnique: jest.fn().mockResolvedValue(event), update: jest.fn() },
+      capitalEvent: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'event-1', status: 'DRAFT', legallyCreatedUnits: 14000n,
+          subscriptions: [{ allocation: null }],
+        }),
+        update: jest.fn(),
+      },
     };
-    prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => callback(tx));
+    useTransaction(tx);
     await expect(service.validateEvent('event-1')).rejects.toBeInstanceOf(ConflictException);
     expect(tx.capitalEvent.update).not.toHaveBeenCalled();
   });
 
   it('does not validate an event while draft allocations remain unresolved', async () => {
-    const event = {
-      id: 'event-1', status: 'DRAFT', legallyCreatedUnits: 14000n,
-      subscriptions: [{ allocation: { status: 'DRAFT', allocatedUnits: 100n } }],
-    };
     const tx = {
-      capitalEvent: { findUnique: jest.fn().mockResolvedValue(event), update: jest.fn() },
+      capitalEvent: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'event-1', status: 'DRAFT', legallyCreatedUnits: 14000n,
+          subscriptions: [{ allocation: { status: 'DRAFT', allocatedUnits: 100n } }],
+        }),
+        update: jest.fn(),
+      },
     };
-    prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => callback(tx));
+    useTransaction(tx);
     await expect(service.validateEvent('event-1')).rejects.toBeInstanceOf(ConflictException);
     expect(tx.capitalEvent.update).not.toHaveBeenCalled();
   });
