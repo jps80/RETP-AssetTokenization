@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { CapitalService } from './capital.service';
 import { CreateAllocationDto } from './dto/create-allocation.dto';
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
@@ -26,6 +26,14 @@ export class CapitalController {
     @Body() dto: CreateAllocationDto,
   ) {
     return this.service.createAllocation(subscriptionId, dto);
+  }
+
+  @Patch('allocations/:id')
+  updateAllocation(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateAllocationDto,
+  ) {
+    return this.service.updateAllocation(id, dto);
   }
 
   @Post('allocations/:id/approve')
