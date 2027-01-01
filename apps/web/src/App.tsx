@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import InvestorsPage from './InvestorsPage';
+import CapitalPage from './CapitalPage';
 
 type Spv = {
   id: string;
@@ -156,7 +157,7 @@ function App() {
             <div className="nav-heading">{group.title}</div>
             {group.items.map(item => <button key={item.id} className={view === item.id ? 'nav-item active' : 'nav-item'} onClick={() => setView(item.id as View)}>
               <span className="nav-icon">{item.icon}</span><span>{item.label}</span>
-              {!['overview', 'spvs', 'investors'].includes(item.id) && <span className="nav-soon">SOON</span>}
+              {!['overview', 'spvs', 'investors', 'capital'].includes(item.id) && <span className="nav-soon">SOON</span>}
             </button>)}
           </div>)}
         </nav>
@@ -180,7 +181,8 @@ function App() {
           {view === 'overview' && <Overview spvs={spvs} chain={chain} token={token} loading={loading} apiAvailable={apiAvailable} totalUnits={totalUnits} onNavigate={setView} onCreate={() => setShowCreate(true)} />}
           {view === 'spvs' && <SpvPage spvs={spvs} loading={loading} onCreate={() => setShowCreate(true)} />}
           {view === 'investors' && <InvestorsPage />}
-          {!['overview', 'spvs', 'investors'].includes(view) && <ComingSoon title={activeLabel} />}
+          {view === 'capital' && <CapitalPage />}
+          {!['overview', 'spvs', 'investors', 'capital'].includes(view) && <ComingSoon title={activeLabel} />}
           {error && <div className="alert error"><strong>Service error</strong><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
           {notice && <div className="alert success"><span>{notice}</span><button onClick={() => setNotice('')}>×</button></div>}
         </div>
