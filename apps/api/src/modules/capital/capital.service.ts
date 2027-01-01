@@ -77,6 +77,27 @@ export class CapitalService {
     }
   }
 
+  async updateAllocation(allocationId: string, dto: CreateAllocationDto) {
+    const allocatedUnits = parseUnits(dto.allocatedUnits, 'allocatedUnits');
+    const allocation = await this.prisma.capitalAllocation.findUnique({
+      where: { id: allocationId },
+      include: { subscription: { include: { capitalEvent: true } } },
+    });
+    if (!allocation) throw new NotFoundException('Capital allocation not found');
+    if (allocation.status !== 'DRAFT') throw new ConflictException('Only DRAFT allocations can be changed');
+    if (allocation.subscription.capitalEvent.status !== 'DRAFT') {
+      throw new ConflictException('Allocations can only be changed for a DRAFT capital event');
+    }
+    if (allocatedUnits > allocation.subscription.requestedUnits) {
+      throw new ConflictException('Allocated units cannot exceed the subscribed units');
+    }
+    return this.prisma.capitalAllocation.update({
+      where: { id: allocationId },
+      data: { allocatedUnits },
+      include: { subscription: { include: { investor: true } } },
+    });
+  }
+
   async approveAllocation(allocationId: string) {
     try {
       return await this.prisma.$transaction(async (tx) => {
