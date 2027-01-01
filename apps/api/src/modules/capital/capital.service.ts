@@ -33,20 +33,24 @@ export class CapitalService {
 
   async createSubscription(eventId: string, dto: CreateSubscriptionDto) {
     const requestedUnits = parseUnits(dto.requestedUnits, 'requestedUnits');
-    const event = await this.prisma.capitalEvent.findUnique({ where: { id: eventId } });
-    if (!event) throw new NotFoundException('Capital event not found');
-    if (event.status !== 'DRAFT') throw new ConflictException('Subscriptions can only be added to a DRAFT capital event');
-    const investor = await this.prisma.investor.findUnique({ where: { id: dto.investorId } });
-    if (!investor) throw new NotFoundException('Investor not found');
-
     try {
-      return await this.prisma.capitalSubscription.create({
-        data: { capitalEventId: eventId, investorId: dto.investorId, requestedUnits },
-        include: { investor: true, allocation: true },
-      });
+      return await this.prisma.$transaction(async (tx) => {
+        const event = await tx.capitalEvent.findUnique({ where: { id: eventId } });
+        if (!event) throw new NotFoundException('Capital event not found');
+        if (event.status !== 'DRAFT') throw new ConflictException('Subscriptions can only be added to a DRAFT capital event');
+        const investor = await tx.investor.findUnique({ where: { id: dto.investorId } });
+        if (!investor) throw new NotFoundException('Investor not found');
+        return tx.capitalSubscription.create({
+          data: { capitalEventId: eventId, investorId: dto.investorId, requestedUnits },
+          include: { investor: true, allocation: true },
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('This investor already has a subscription for this capital event');
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Concurrent capital event change detected; refresh and retry');
       }
       throw error;
     }
@@ -54,24 +58,29 @@ export class CapitalService {
 
   async createAllocation(subscriptionId: string, dto: CreateAllocationDto) {
     const allocatedUnits = parseUnits(dto.allocatedUnits, 'allocatedUnits');
-    const subscription = await this.prisma.capitalSubscription.findUnique({
-      where: { id: subscriptionId },
-      include: { capitalEvent: true, allocation: true },
-    });
-    if (!subscription) throw new NotFoundException('Capital subscription not found');
-    if (subscription.capitalEvent.status !== 'DRAFT') throw new ConflictException('Allocations can only be created for a DRAFT capital event');
-    if (subscription.allocation) throw new ConflictException('An allocation already exists for this subscription');
-    if (allocatedUnits > subscription.requestedUnits) {
-      throw new ConflictException('Allocated units cannot exceed the subscribed units');
-    }
     try {
-      return await this.prisma.capitalAllocation.create({
-        data: { subscriptionId, allocatedUnits, status: 'DRAFT' },
-        include: { subscription: { include: { investor: true } } },
-      });
+      return await this.prisma.$transaction(async (tx) => {
+        const subscription = await tx.capitalSubscription.findUnique({
+          where: { id: subscriptionId },
+          include: { capitalEvent: true, allocation: true },
+        });
+        if (!subscription) throw new NotFoundException('Capital subscription not found');
+        if (subscription.capitalEvent.status !== 'DRAFT') throw new ConflictException('Allocations can only be created for a DRAFT capital event');
+        if (subscription.allocation) throw new ConflictException('An allocation already exists for this subscription');
+        if (allocatedUnits > subscription.requestedUnits) {
+          throw new ConflictException('Allocated units cannot exceed the subscribed units');
+        }
+        return tx.capitalAllocation.create({
+          data: { subscriptionId, allocatedUnits, status: 'DRAFT' },
+          include: { subscription: { include: { investor: true } } },
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('An allocation already exists for this subscription');
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Concurrent capital event change detected; refresh and retry');
       }
       throw error;
     }
@@ -79,23 +88,32 @@ export class CapitalService {
 
   async updateAllocation(allocationId: string, dto: CreateAllocationDto) {
     const allocatedUnits = parseUnits(dto.allocatedUnits, 'allocatedUnits');
-    const allocation = await this.prisma.capitalAllocation.findUnique({
-      where: { id: allocationId },
-      include: { subscription: { include: { capitalEvent: true } } },
-    });
-    if (!allocation) throw new NotFoundException('Capital allocation not found');
-    if (allocation.status !== 'DRAFT') throw new ConflictException('Only DRAFT allocations can be changed');
-    if (allocation.subscription.capitalEvent.status !== 'DRAFT') {
-      throw new ConflictException('Allocations can only be changed for a DRAFT capital event');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const allocation = await tx.capitalAllocation.findUnique({
+          where: { id: allocationId },
+          include: { subscription: { include: { capitalEvent: true } } },
+        });
+        if (!allocation) throw new NotFoundException('Capital allocation not found');
+        if (allocation.status !== 'DRAFT') throw new ConflictException('Only DRAFT allocations can be changed');
+        if (allocation.subscription.capitalEvent.status !== 'DRAFT') {
+          throw new ConflictException('Allocations can only be changed for a DRAFT capital event');
+        }
+        if (allocatedUnits > allocation.subscription.requestedUnits) {
+          throw new ConflictException('Allocated units cannot exceed the subscribed units');
+        }
+        return tx.capitalAllocation.update({
+          where: { id: allocationId },
+          data: { allocatedUnits },
+          include: { subscription: { include: { investor: true } } },
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Concurrent allocation change detected; refresh and retry');
+      }
+      throw error;
     }
-    if (allocatedUnits > allocation.subscription.requestedUnits) {
-      throw new ConflictException('Allocated units cannot exceed the subscribed units');
-    }
-    return this.prisma.capitalAllocation.update({
-      where: { id: allocationId },
-      data: { allocatedUnits },
-      include: { subscription: { include: { investor: true } } },
-    });
   }
 
   async approveAllocation(allocationId: string) {
