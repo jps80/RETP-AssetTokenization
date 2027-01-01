@@ -64,10 +64,17 @@ export class CapitalService {
     if (allocatedUnits > subscription.requestedUnits) {
       throw new ConflictException('Allocated units cannot exceed the subscribed units');
     }
-    return this.prisma.capitalAllocation.create({
-      data: { subscriptionId, allocatedUnits, status: 'DRAFT' },
-      include: { subscription: { include: { investor: true } } },
-    });
+    try {
+      return await this.prisma.capitalAllocation.create({
+        data: { subscriptionId, allocatedUnits, status: 'DRAFT' },
+        include: { subscription: { include: { investor: true } } },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('An allocation already exists for this subscription');
+      }
+      throw error;
+    }
   }
 
   async approveAllocation(allocationId: string) {
