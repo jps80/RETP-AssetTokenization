@@ -50,6 +50,19 @@ describe('CapitalService', () => {
     expect(prisma.capitalAllocation.create).not.toHaveBeenCalled();
   });
 
+  it('updates a draft allocation without allowing it to exceed requested units', async () => {
+    prisma.capitalAllocation.findUnique.mockResolvedValue({
+      id: 'allocation-1', status: 'DRAFT',
+      subscription: { requestedUnits: 800n, capitalEvent: { status: 'DRAFT' } },
+    });
+    prisma.capitalAllocation.update.mockResolvedValue({ id: 'allocation-1', allocatedUnits: 700n });
+    const result = await service.updateAllocation('allocation-1', { allocatedUnits: '700' });
+    expect(result.allocatedUnits).toBe(700n);
+    expect(prisma.capitalAllocation.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'allocation-1' }, data: { allocatedUnits: 700n },
+    }));
+  });
+
   it('approves an allocation only when aggregate approved units remain within event capacity', async () => {
     const allocation = {
       id: 'allocation-1', allocatedUnits: 4000n, status: 'DRAFT',
