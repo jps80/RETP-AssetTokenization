@@ -118,6 +118,9 @@ export class CapitalService {
         if (!event) throw new NotFoundException('Capital event not found');
         if (event.status === 'VALIDATED') return event;
         if (event.status !== 'DRAFT') throw new ConflictException('Only DRAFT capital events can be validated');
+        if (event.subscriptions.some((subscription) => !subscription.allocation)) {
+          throw new ConflictException('Every submitted subscription must have an allocation before event validation');
+        }
         if (event.subscriptions.some((subscription) => subscription.allocation?.status === 'DRAFT')) {
           throw new ConflictException('All draft allocations must be approved or rejected before validation');
         }
