@@ -185,6 +185,7 @@ The initial Capital Management vertical exposes the following operational endpoi
 - `GET /api/capital/events` — list capital events with SPV, capital class, subscriptions, investors and allocations.
 - `POST /api/capital/events/:eventId/subscriptions` — record a subscription request (`investorId`, `requestedUnits`).
 - `POST /api/capital/subscriptions/:subscriptionId/allocation` — create a draft allocation (`allocatedUnits`).
+- `PATCH /api/capital/allocations/:id` — revise a draft allocation before approval.
 - `POST /api/capital/allocations/:id/approve` — approve an allocation if aggregate approved units remain within the event's `legallyCreatedUnits`.
 - `POST /api/capital/events/:eventId/validate` — validate a draft event after every subscription has an allocation and no draft allocation remains.
 
