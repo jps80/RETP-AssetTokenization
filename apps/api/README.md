@@ -65,7 +65,7 @@ curl http://localhost:3000/api/health
 - Participation units are PostgreSQL BIGINT / Prisma BigInt.
 - The API serializes BigInt fields as strings in JSON; do not coerce them to JS Number.
 - SPV, capital structure, class and initial capital event are committed in one database transaction.
-- This slice deliberately does not yet expose subscription, allocation, Corporate Registry or blockchain endpoints.
+- The original I-01 persistence slice did not expose subscription or allocation endpoints; the later UI-03 increment described below adds the initial operational subscription and allocation workflow.
 
 
 ## Blockchain read adapter — I-04 (initial slice)
