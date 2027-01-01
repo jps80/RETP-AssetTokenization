@@ -136,7 +136,7 @@ export default function CapitalPage() {
   return <section className="capital-workspace">
     <div className="page-heading">
       <div><div className="eyebrow">ASSET OPERATIONS</div><h1>Capital management</h1><p>Review capital events, investor subscriptions and operational allocations.</p></div>
-      <button className="button primary" onClick={() => setShowSubscription(true)} disabled={events.length === 0 || investors.length === 0}>＋ Record subscription</button>
+      <button className="button primary" onClick={() => setShowSubscription(true)} disabled={!events.some(event => event.status === 'DRAFT') || investors.length === 0}>＋ Record subscription</button>
     </div>
 
     <div className="capital-summary">
