@@ -1,0 +1,40 @@
+name: RETP API Build and Tests
+
+on:
+  pull_request:
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-build.yml"
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-build.yml"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      DATABASE_URL: postgresql://retp:retp_dev_password@127.0.0.1:5432/retp_ci?schema=public
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Generate Prisma client
+        run: npm run prisma:generate
+      - name: Build API
+        run: npm run build
+      - name: Run unit tests
+        run: npm test
