@@ -87,6 +87,19 @@ describe('CapitalService', () => {
     expect(tx.capitalAllocation.update).not.toHaveBeenCalled();
   });
 
+  it('does not validate an event while a subscription has no allocation', async () => {
+    const event = {
+      id: 'event-1', status: 'DRAFT', legallyCreatedUnits: 14000n,
+      subscriptions: [{ allocation: null }],
+    };
+    const tx = {
+      capitalEvent: { findUnique: jest.fn().mockResolvedValue(event), update: jest.fn() },
+    };
+    prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => callback(tx));
+    await expect(service.validateEvent('event-1')).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.capitalEvent.update).not.toHaveBeenCalled();
+  });
+
   it('does not validate an event while draft allocations remain unresolved', async () => {
     const event = {
       id: 'event-1', status: 'DRAFT', legallyCreatedUnits: 14000n,
