@@ -11,3 +11,35 @@
 .investor-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin:-8px 0 17px}.investor-summary-card{background:#fff;border:1px solid #e8ebf0;border-radius:7px;padding:15px 17px}.investor-summary-card span,.investor-summary-card small{display:block;color:#8793a2;font-size:10px}.investor-summary-card strong{display:block;color:#1c2a3d;font:700 23px Manrope;margin:8px 0 2px}.investor-summary-card small{font-size:9px;color:#a0a9b5}.investor-panel{overflow:hidden}.investor-list{padding:0 17px 17px}.investor-record{border:1px solid #e9edf1;border-radius:6px;margin-top:12px;overflow:hidden}.investor-record-head{display:flex;align-items:center;justify-content:space-between;padding:14px 15px;background:#fbfcfd}.investor-record-head strong,.investor-record-head span{display:block}.investor-record-head strong{font-size:12px;color:#29384b}.investor-record-head div>span{font-size:9px;color:#99a3b0;margin-top:4px}.investor-head-actions{display:flex;align-items:center;gap:12px}.small-button{padding:7px 10px;font-size:9px}.wallet-list{padding:0 15px}.wallet-row{display:grid;grid-template-columns:minmax(140px,1fr) minmax(150px,1fr) minmax(100px,.6fr);gap:12px;align-items:center;padding:12px 0;border-top:1px solid #eff1f4}.wallet-address strong,.wallet-address span{display:block}.wallet-address strong{font-size:10px;color:#3c4b60}.wallet-address span{font-size:9px;color:#9aa4b1;margin-top:4px}.eligibility-state{font-size:9px;color:#758294;display:flex;align-items:center;gap:7px}.verification-dot{width:7px;height:7px;border-radius:50%;background:#c9a15f;flex-shrink:0}.verification-dot.verified{background:#4eac80}.wallet-identity{font-size:9px;color:#8995a4;text-align:right}.wallet-empty{padding:13px 0;color:#9aa4b1;font-size:10px}.identity-metadata{border-top:1px solid #eff1f4;padding:10px 15px;color:#929eac;font-size:9px;background:#fcfcfd}.inline-alert{margin:0 0 12px;padding:10px 13px;border-radius:5px;font-size:10px;display:flex;justify-content:space-between}.inline-alert.error{background:#fff4f2;border:1px solid #f0d2cd;color:#a34f49}.inline-alert.success{background:#eff8f2;border:1px solid #d2e9d8;color:#427b5b}.inline-alert button{border:0;background:transparent;color:inherit;font-size:15px}
 @media(max-width:850px){.investor-summary{grid-template-columns:1fr 1fr}.wallet-row{grid-template-columns:1fr 1fr}.wallet-identity{display:none}}
 @media(max-width:600px){.investor-summary{grid-template-columns:1fr}.investor-record-head{align-items:flex-start;gap:10px;flex-direction:column}.investor-head-actions{width:100%;justify-content:space-between}.wallet-row{grid-template-columns:1fr;gap:7px}.wallet-identity{display:block;text-align:left}}
+
+
+/* UI-03 capital management */
+.capital-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:-8px 0 17px}
+.capital-summary-card{background:#fff;border:1px solid #e8ebf0;border-radius:7px;padding:14px 16px}
+.capital-summary-card span,.capital-summary-card small{display:block;color:#8793a2;font-size:9px}
+.capital-summary-card strong{display:block;color:#1c2a3d;font:700 21px Manrope;margin:8px 0 3px}
+.capital-summary-card small{font-size:8px;color:#a0a9b5;line-height:1.4}
+.capital-event-list{display:flex;flex-direction:column;gap:14px}
+.capital-event-card{overflow:hidden}
+.capital-event-head{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 19px 15px}
+.capital-event-head h2{font:700 15px Manrope;color:#26364a;margin:0}
+.capital-event-head p{font-size:9px;color:#98a1ad;margin:5px 0 0}
+.capital-event-actions{display:flex;align-items:center;gap:10px}
+.capital-event-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fafbfc;border-top:1px solid #edf0f3;border-bottom:1px solid #edf0f3}
+.capital-event-metrics>div{padding:12px 18px;border-right:1px solid #edf0f3}
+.capital-event-metrics>div:last-child{border-right:0}
+.capital-event-metrics span,.capital-event-metrics strong{display:block}
+.capital-event-metrics span{font-size:8px;color:#9aa4b0;letter-spacing:.4px;text-transform:uppercase}
+.capital-event-metrics strong{font:700 15px Manrope;color:#34445a;margin-top:5px}
+.capital-subscriptions{padding:0 18px 15px}
+.capital-subscriptions-title{display:flex;justify-content:space-between;align-items:center;padding:14px 0 10px}
+.capital-subscriptions-title strong{font-size:10px;color:#34445a}
+.capital-subscriptions-title span{font-size:8px;color:#9aa4b0}
+.capital-subscriptions table th{padding:9px 10px}
+.capital-subscriptions table td{padding:10px}
+.capital-subscriptions table td .button{white-space:nowrap}
+@media(max-width:950px){.capital-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.capital-summary{grid-template-columns:1fr 1fr}.capital-event-head{flex-direction:column;gap:12px}.capital-event-actions{width:100%;justify-content:space-between}.capital-event-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.capital-event-metrics>div:nth-child(2){border-right:0}.capital-event-metrics>div:nth-child(-n+2){border-bottom:1px solid #edf0f3}.capital-subscriptions{padding:0 10px 12px}.capital-subscriptions-title{align-items:flex-start;gap:8px;flex-direction:column}}
+
+.capital-row-actions{display:inline-flex;gap:5px;align-items:center}
+@media(max-width:650px){.capital-row-actions{flex-wrap:wrap}}

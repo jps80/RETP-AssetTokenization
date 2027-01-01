@@ -65,7 +65,7 @@ curl http://localhost:3000/api/health
 - Participation units are PostgreSQL BIGINT / Prisma BigInt.
 - The API serializes BigInt fields as strings in JSON; do not coerce them to JS Number.
 - SPV, capital structure, class and initial capital event are committed in one database transaction.
-- This slice deliberately does not yet expose subscription, allocation, Corporate Registry or blockchain endpoints.
+- The original I-01 persistence slice did not expose subscription or allocation endpoints; the later UI-03 increment described below adds the initial operational subscription and allocation workflow.
 
 
 ## Blockchain read adapter — I-04 (initial slice)
@@ -176,3 +176,19 @@ The API validates EVM address syntax/checksum and relies on the database unique 
 The UI reads `GET /api/blockchain/identity/:walletAddress` for each linked wallet and displays the live Identity Registry result separately from the database wallet status. It does not deploy identities, issue/revoke claims, register wallets on-chain, or change compliance registries.
 
 Investor references are synthetic operational identifiers. Do not store personal data or real KYC evidence in this laboratory increment.
+
+
+## Capital Management (UI-03)
+
+The initial Capital Management vertical exposes the following operational endpoints:
+
+- `GET /api/capital/events` — list capital events with SPV, capital class, subscriptions, investors and allocations.
+- `POST /api/capital/events/:eventId/subscriptions` — record a subscription request (`investorId`, `requestedUnits`).
+- `POST /api/capital/subscriptions/:subscriptionId/allocation` — create a draft allocation (`allocatedUnits`).
+- `PATCH /api/capital/allocations/:id` — revise a draft allocation before approval.
+- `POST /api/capital/allocations/:id/approve` — approve an allocation if aggregate approved units remain within the event's `legallyCreatedUnits`.
+- `POST /api/capital/events/:eventId/validate` — validate a draft event after every subscription has an allocation and no draft allocation remains.
+
+Subscription and allocation quantities are positive integer strings backed by PostgreSQL BIGINT. Approval uses a serializable database transaction to protect the event capacity against concurrent approvals.
+
+**Domain boundary:** these are operational workflow records. They do not constitute a Spanish S.L. capital increase, prove payment of nominal capital, replace corporate documentation or the Libro Registro de Socios, or establish legal ownership. The increment does not model partial payment of nominal capital, payments, corporate approval evidence, blockchain signing or ERC-3643 minting.
