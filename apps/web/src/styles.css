@@ -40,3 +40,6 @@
 .capital-subscriptions table td .button{white-space:nowrap}
 @media(max-width:950px){.capital-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.capital-summary{grid-template-columns:1fr 1fr}.capital-event-head{flex-direction:column;gap:12px}.capital-event-actions{width:100%;justify-content:space-between}.capital-event-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.capital-event-metrics>div:nth-child(2){border-right:0}.capital-event-metrics>div:nth-child(-n+2){border-bottom:1px solid #edf0f3}.capital-subscriptions{padding:0 10px 12px}.capital-subscriptions-title{align-items:flex-start;gap:8px;flex-direction:column}}
+
+.capital-row-actions{display:inline-flex;gap:5px;align-items:center}
+@media(max-width:650px){.capital-row-actions{flex-wrap:wrap}}
