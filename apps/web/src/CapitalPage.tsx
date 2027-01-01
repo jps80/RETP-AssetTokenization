@@ -37,7 +37,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const units = (value: string | bigint) => Number(value).toLocaleString('en-GB');
-const sum = (values: Array<string | bigint>) => values.reduce((total, value) => total + BigInt(value), 0n);
+const sum = (values: Array<string | bigint>): bigint =>
+  values.reduce<bigint>((total, value) => total + BigInt(value), 0n);
 
 export default function CapitalPage() {
   const [events, setEvents] = useState<CapitalEvent[]>([]);
