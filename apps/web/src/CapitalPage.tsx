@@ -99,8 +99,11 @@ export default function CapitalPage() {
     const form = new FormData(event.currentTarget);
     setSaving(true); setError('');
     try {
-      await request(`/api/capital/subscriptions/${allocationFor.id}/allocation`, {
-        method: 'POST',
+      const path = allocationFor.allocation
+        ? `/api/capital/allocations/${allocationFor.allocation.id}`
+        : `/api/capital/subscriptions/${allocationFor.id}/allocation`;
+      await request(path, {
+        method: allocationFor.allocation ? 'PATCH' : 'POST',
         body: JSON.stringify({ allocatedUnits: form.get('allocatedUnits') }),
       });
       setAllocationFor(null);
@@ -179,7 +182,7 @@ export default function CapitalPage() {
                   <td>{!subscription.allocation && event.status === 'DRAFT' ?
                     <button className="button secondary small-button" disabled={saving} onClick={() => setAllocationFor(subscription)}>Allocate</button> :
                     subscription.allocation?.status === 'DRAFT' && event.status === 'DRAFT' ?
-                    <button className="button secondary small-button" disabled={saving} onClick={() => void approveAllocation(subscription.allocation!.id)}>Approve</button> :
+                    <span className="capital-row-actions"><button className="button secondary small-button" disabled={saving} onClick={() => setAllocationFor(subscription)}>Edit</button><button className="button secondary small-button" disabled={saving} onClick={() => void approveAllocation(subscription.allocation!.id)}>Approve</button></span> :
                     '—'}</td>
                 </tr>)}
               </tbody></table></div>}
@@ -201,9 +204,9 @@ export default function CapitalPage() {
 
     {allocationFor && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setAllocationFor(null); }}><div className="modal">
       <div className="modal-header"><div><div className="eyebrow">CAPITAL ALLOCATION</div><h2>Allocate units</h2><p>Investor {allocationFor.investor.reference} · Requested {units(allocationFor.requestedUnits)} units.</p></div><button className="close-button" onClick={() => setAllocationFor(null)}>×</button></div>
-      <form onSubmit={createAllocation}><div className="form-grid"><label>Allocated units<input name="allocatedUnits" type="number" min="1" max={allocationFor.requestedUnits} step="1" defaultValue={allocationFor.requestedUnits} required /></label></div>
+      <form onSubmit={createAllocation}><div className="form-grid"><label>Allocated units<input name="allocatedUnits" type="number" min="1" max={allocationFor.requestedUnits} step="1" defaultValue={allocationFor.allocation?.allocatedUnits ?? allocationFor.requestedUnits} required /></label></div>
       <div className="form-note">The allocation is first saved as DRAFT. A separate approval checks that aggregate approved allocations do not exceed event capacity.</div>
-      <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setAllocationFor(null)}>Cancel</button><button className="button primary" disabled={saving}>{saving ? 'Saving…' : 'Create allocation'}</button></div></form>
+      <div className="modal-actions"><button type="button" className="button secondary" onClick={() => setAllocationFor(null)}>Cancel</button><button className="button primary" disabled={saving}>{saving ? 'Saving…' : allocationFor.allocation ? 'Update allocation' : 'Create allocation'}</button></div></form>
     </div></div>}
   </section>;
 }
