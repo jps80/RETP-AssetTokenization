@@ -248,7 +248,7 @@ function Overview({ spvs, chain, token, loading, apiAvailable, totalUnits, onNav
       <div className="domain-grid">
         <Domain icon="▦" title="SPV management" description="Legal vehicle registry and capital setup" status="Available" onClick={() => onNavigate('spvs')} />
         <Domain icon="♙" title="Investor management" description="Investor profiles, wallets and relationships" status="In development" />
-        <Domain icon="◈" title="Capital management" description="Subscriptions, allocations and approvals" status="Planned" />
+        <Domain icon="◈" title="Capital management" description="Subscriptions, allocations and approvals" status="Available" onClick={() => onNavigate('capital')} />
         <Domain icon="◇" title="Identity & compliance" description="ONCHAINID identities and claims" status="In development" />
       </div>
     </section>
