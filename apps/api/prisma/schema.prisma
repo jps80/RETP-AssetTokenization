@@ -35,6 +35,7 @@ model PropertySPV {
   status           SpvStatus        @default(DRAFT)
   capitalStructure CapitalStructure?
   capitalEvents    CapitalEvent[]
+  subscriptions    CapitalSubscription[]
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
@@ -122,6 +123,7 @@ model Investor {
   investorType String            @default("INDIVIDUAL") @db.VarChar(24)
   status      InvestorStatus     @default(DRAFT)
   wallets     Wallet[]
+  subscriptions CapitalSubscription[]
   identities  OnchainIdentity[]
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
@@ -175,4 +177,47 @@ model Claim {
 
   @@index([identityId, topic, status])
   @@map("claims")
+}
+
+
+enum SubscriptionStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  CANCELLED
+}
+
+enum AllocationStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+model CapitalSubscription {
+  id             String             @id @default(uuid()) @db.Uuid
+  capitalEventId String             @db.Uuid
+  investorId     String             @db.Uuid
+  requestedUnits BigInt
+  status         SubscriptionStatus @default(SUBMITTED)
+  capitalEvent   CapitalEvent       @relation(fields: [capitalEventId], references: [id], onDelete: Restrict)
+  investor       Investor           @relation(fields: [investorId], references: [id], onDelete: Restrict)
+  allocation     CapitalAllocation?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([capitalEventId, investorId])
+  @@index([investorId, status])
+  @@map("capital_subscriptions")
+}
+
+model CapitalAllocation {
+  id             String           @id @default(uuid()) @db.Uuid
+  subscriptionId String           @unique @db.Uuid
+  allocatedUnits BigInt
+  status         AllocationStatus @default(DRAFT)
+  subscription   CapitalSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@map("capital_allocations")
 }
